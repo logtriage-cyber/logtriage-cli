@@ -189,7 +189,7 @@ Timestamps keep the offset the source gives. Formats without one (Microsoft 365 
 | [Carbon Black](https://logtriage.app/reference/log-formats/carbonblack/) | EDR | `carbonblack` | Endpoint event and detection data from Carbon Black EDR and Cloud. |
 | [CrowdStrike Falcon](https://logtriage.app/reference/log-formats/crowdstrike/) | EDR | `crowdstrike` | Process, network, and detection telemetry from the CrowdStrike Falcon Data Replicator. |
 | [Microsoft Defender for Endpoint](https://logtriage.app/reference/log-formats/mdatp/) | EDR | `mdatp` | Alerts and advanced hunting events from Microsoft Defender ATP. |
-| SentinelOne | EDR | `sentinelone` | Threat detections and agent telemetry from the SentinelOne endpoint platform. |
+| [SentinelOne](https://logtriage.app/reference/log-formats/sentinelone/) | EDR | `sentinelone` | Threat detections and agent telemetry from the SentinelOne endpoint platform. |
 | [Linux audit log (auditd)](https://logtriage.app/reference/log-formats/auditd/) | Endpoint | `auditd` | Linux Audit records from /var/log/audit/audit.log: login attempts and outcomes, executed commands, account and group changes, audit rule changes. |
 | [Linux auth.log / secure](https://logtriage.app/reference/log-formats/auth-log/) | Endpoint | `auth_log` | SSH, sudo, and PAM authentication events from Linux hosts. |
 | [Sysmon](https://logtriage.app/reference/log-formats/sysmon/) | Endpoint | `sysmon` | Deep Windows process, network, and file-system telemetry from Microsoft Sysinternals Sysmon. |
@@ -198,7 +198,7 @@ Timestamps keep the offset the source gives. Formats without one (Microsoft 365 
 | [FortiGate](https://logtriage.app/reference/log-formats/fortigate/) | Firewall | `fortigate` | Fortinet FortiGate UTM/NGFW traffic and security event logs. |
 | [Juniper SRX](https://logtriage.app/reference/log-formats/juniper-srx/) | Firewall | `juniper_srx` | Session creation, close, and deny events from Juniper SRX and ScreenOS firewalls. |
 | [PAN-OS Native CSV](https://logtriage.app/reference/log-formats/panos/) | Firewall | `panos` | Palo Alto Networks native traffic, threat, and URL filtering logs. |
-| Generic CSV | Generic | `generic_csv` | Any comma-separated access or application log with recognizable column headers. |
+| [Generic CSV](https://logtriage.app/reference/log-formats/generic-csv/) | Generic | `generic_csv` | Any comma-separated access or application log with recognizable column headers. |
 | Generic JSON / NDJSON | Generic | `generic_json` | Any structured JSON or newline-delimited JSON application log. |
 | [Wazuh](https://logtriage.app/reference/log-formats/wazuh/) | HIDS | `wazuh` | Host-based intrusion detection alerts from the Wazuh agent platform. |
 | [Azure AD Sign-In Logs](https://logtriage.app/reference/log-formats/azure-ad-signin/) | Identity | `azure_signin` | Every interactive and non-interactive sign-in to Microsoft Entra ID, with conditional access and MFA detail. |
