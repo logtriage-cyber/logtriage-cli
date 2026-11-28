@@ -178,8 +178,6 @@ def _parse_event_element(event_el: ET.Element) -> LogEvent | None:
 
         time_el = _find(system, "TimeCreated")
         ts_raw = time_el.get("SystemTime") if time_el is not None else None
-        timestamp = _parse_timestamp(ts_raw)
-
         computer = _text(system, "Computer")
 
         # EventData — collect all <Data Name="..."> elements
@@ -190,6 +188,24 @@ def _parse_event_element(event_el: ET.Element) -> LogEvent | None:
                 name = d.get("Name")
                 if name and d.text:
                     data[name] = d.text.strip()
+        return event_from_fields(event_id, ts_raw, computer, data)
+
+    except Exception as exc:
+        logger.debug("Skipping malformed EVTX event: %s", exc)
+        return None
+
+
+def event_from_fields(event_id: int, ts_raw: str | None, computer: str | None, data: dict[str, str]) -> LogEvent | None:
+    """One Security event from its ID, SystemTime, Computer and EventData (Microsoft's names).
+
+    The XML reader above and the JSON/CSV reader (parser_windows_json.py) both end here, so
+    the same event scores the same whichever way it was exported.
+    """
+    try:
+        if event_id not in _EVENTID_META:
+            return None
+        timestamp = _parse_timestamp(ts_raw)
+        data = {k: v.strip() for k, v in data.items() if isinstance(v, str) and v.strip()}
 
         # Extract key fields
         target_user = data.get("TargetUserName") or data.get("SubjectUserName")
@@ -357,7 +373,9 @@ class EvtxParser(BaseParser):
         # XML export: look for Windows event log namespace or EventID elements
         stripped = content.strip()
         if not stripped.startswith("<"):
-            return False
+            # JSON or CSV exports (evtx_dump, Winlogbeat, NXLog, Get-WinEvent, Log Analytics)
+            from logtriage.parsers import parser_windows_json
+            return parser_windows_json.claim(content) == "evtx"
         head = stripped[:4096]
         return (
             "microsoft.com/win/2004/08/events" in head
@@ -367,4 +385,7 @@ class EvtxParser(BaseParser):
 
     @classmethod
     def parse(cls, content: str, filename: str = "") -> list[LogEvent]:
+        if not content.lstrip("﻿ \t\r\n").startswith("<"):
+            from logtriage.parsers import parser_windows_json
+            return parser_windows_json.parse(content)
         return parse_evtx_xml(content)

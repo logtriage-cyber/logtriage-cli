@@ -85,16 +85,6 @@ def _find_ns(parent: ET.Element, tag: str) -> ET.Element | None:
     return el
 
 
-def _get_field(event_data: ET.Element | None, name: str) -> str | None:
-    if event_data is None:
-        return None
-    # Sysmon fields use <Data Name="FieldName">value</Data>
-    for elem in event_data:
-        if elem.get("Name") == name:
-            return (elem.text or "").strip() or None
-    return None
-
-
 def _parse_ts(raw: str | None) -> datetime:
     if not raw:
         return datetime.now(timezone.utc)
@@ -131,6 +121,27 @@ def _event_to_log(event_el: ET.Element) -> LogEvent | None:
 
         ts_el = _find_ns(sys_el, "TimeCreated")
         ts_raw = ts_el.get("SystemTime") if ts_el is not None else None
+        data: dict[str, str] = {}
+        if data_el is not None:
+            for child in data_el:
+                name = child.get("Name")
+                if name and child.text and child.text.strip():
+                    data[name] = child.text.strip()
+        return sysmon_event_from_fields(event_id, ts_raw, data)
+
+    except Exception as exc:
+        logger.debug("Sysmon: skipping event: %s", exc)
+        return None
+
+
+def sysmon_event_from_fields(event_id: int, ts_raw: str | None, fields: dict[str, str]) -> LogEvent | None:
+    """One Sysmon event from its ID, SystemTime and EventData (Sysmon's manifest names).
+    The XML reader and the JSON/CSV reader (parser_windows_json.py) both end here."""
+    try:
+        def _get(name: str) -> str | None:
+            value = fields.get(name)
+            return value.strip() if isinstance(value, str) and value.strip() else None
+
         ts = _parse_ts(ts_raw)
 
         op_name = _EVENT_NAMES.get(event_id, f"Sysmon/{event_id}")
@@ -144,43 +155,43 @@ def _event_to_log(event_el: ET.Element) -> LogEvent | None:
         if event_id == 1:   # ProcessCreate
             # Prefer CommandLine — it carries the high-signal payload (e.g. encoded
             # PowerShell) that downstream scoring keys on; fall back to Image.
-            path = _get_field(data_el, "CommandLine") or _get_field(data_el, "Image")
-            user = _get_field(data_el, "User")
-            file_hash = _extract_hash(_get_field(data_el, "Hashes"))
+            path = _get("CommandLine") or _get("Image")
+            user = _get("User")
+            file_hash = _extract_hash(_get("Hashes"))
 
         elif event_id == 3:  # NetworkConnect
-            ip = _get_field(data_el, "DestinationIp") or _get_field(data_el, "SourceIp")
-            dest = _get_field(data_el, "DestinationIp")
-            dport = _get_field(data_el, "DestinationPort")
+            ip = _get("DestinationIp") or _get("SourceIp")
+            dest = _get("DestinationIp")
+            dport = _get("DestinationPort")
             path = f"{dest}:{dport}" if dest and dport else dest or op_name
-            user = _get_field(data_el, "User")
+            user = _get("User")
 
         elif event_id == 7:  # ImageLoad
-            path = _get_field(data_el, "ImageLoaded") or _get_field(data_el, "Image")
-            user = _get_field(data_el, "User")
-            file_hash = _extract_hash(_get_field(data_el, "Hashes"))
+            path = _get("ImageLoaded") or _get("Image")
+            user = _get("User")
+            file_hash = _extract_hash(_get("Hashes"))
 
         elif event_id == 8:  # CreateRemoteThread
-            path = _get_field(data_el, "TargetImage") or op_name
-            user = _get_field(data_el, "SourceUser")
+            path = _get("TargetImage") or op_name
+            user = _get("SourceUser")
 
         elif event_id == 10:  # ProcessAccess — lsass dump
-            path = _get_field(data_el, "TargetImage") or op_name
-            user = _get_field(data_el, "SourceUser")
+            path = _get("TargetImage") or op_name
+            user = _get("SourceUser")
 
         elif event_id == 22:  # DNSQuery
-            path = _get_field(data_el, "QueryName")
-            user = _get_field(data_el, "User")
+            path = _get("QueryName")
+            user = _get("User")
 
         else:
             path = (
-                _get_field(data_el, "TargetFilename")
-                or _get_field(data_el, "Image")
-                or _get_field(data_el, "TargetObject")   # registry
+                _get("TargetFilename")
+                or _get("Image")
+                or _get("TargetObject")   # registry
                 or op_name
             )
-            user = _get_field(data_el, "User")
-            file_hash = _extract_hash(_get_field(data_el, "Hashes"))
+            user = _get("User")
+            file_hash = _extract_hash(_get("Hashes"))
 
         status = 403 if event_id in _BLOCK_STATUS_IDS else (401 if event_id in _MEDIUM_RISK_IDS else 200)
 
@@ -249,8 +260,15 @@ class SysmonParser(BaseParser):
 
     @classmethod
     def can_parse(cls, content: str, filename: str) -> bool:
-        return _is_sysmon_xml(content)
+        if content.lstrip("﻿ \t\r\n").startswith("<"):
+            return _is_sysmon_xml(content)
+        # JSON or CSV exports (evtx_dump, Winlogbeat, NXLog, Get-WinEvent, Log Analytics)
+        from logtriage.parsers import parser_windows_json
+        return parser_windows_json.claim(content) == "sysmon"
 
     @classmethod
     def parse(cls, content: str, filename: str = "") -> list[LogEvent]:
+        if not content.lstrip("﻿ \t\r\n").startswith("<"):
+            from logtriage.parsers import parser_windows_json
+            return parser_windows_json.parse(content)
         return parse_sysmon(content)
