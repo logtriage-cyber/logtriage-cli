@@ -48,7 +48,7 @@ Detection priority (most specific first):
   42. Auditd          — Linux audit records: type=<TYPE> msg=audit(<epoch>.<ms>:<serial>):
   43. Syslog          — lines starting with <PRI> (RFC 5424 or RFC 3164)
   44. AuthLog         — BSD syslog lines without <PRI>, or files named auth.log/secure
-  45. Zeek            — TSV starting with #separator header line
+  45. Zeek            — TSV starting with #separator header line, or zeek-cut output without it
   46. Snort           — text lines containing [**] [gid:sid:rev] pattern
   47. MySQL           — slow query # User@Host: lines or mysqld error log timestamps
   48. PostgreSQL      — CSV log with 23+ columns, log_time + error_severity
