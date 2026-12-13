@@ -41,6 +41,7 @@ from logtriage.parsers import json_input
 from logtriage.parsers.parser_evtx import event_from_fields
 from logtriage.parsers.parser_sysmon import sysmon_event_from_fields
 from logtriage.parsers.windows_fields import SECURITY_FIELDS, SYSMON_FIELDS
+from logtriage.parsers.windows_rendered import eventviewer_record, is_eventviewer_header
 from logtriage.models import LogEvent
 
 
@@ -368,8 +369,11 @@ def _csv_records(content: str) -> list[dict[str, Any]]:
     delimiter = max(",;\t|", key=first.count)
     if not first.count(delimiter):
         return []
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
     header = next(reader, [])
+    if is_eventviewer_header(header):
+        # Event Viewer's "Save All Events As... CSV": the message, rendered, in an unnamed sixth column
+        return [rec for row in reader if any(cell.strip() for cell in row) and (rec := eventviewer_record(row))]
     if not is_windows_csv_header(header):
         return []
     return [dict(zip(header, row)) for row in reader if any(cell.strip() for cell in row)]

@@ -411,7 +411,7 @@ def csv_layout(text: str) -> CsvLayout:
     text = text.lstrip("﻿")
     first_line = next((line for line in text.splitlines() if line.strip()), "")
     delimiter = _sniff_delimiter(first_line)
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
     sample = [row for _, row in zip(range(_SAMPLE_ROWS + 1), (r for r in reader if any(c.strip() for c in r)))]
     if not sample:
         return CsvLayout(delimiter, True, [], {}, 0)
@@ -459,7 +459,7 @@ def parse_csv(raw_text: str) -> list[LogEvent]:
     """Parse a generic CSV: sniffed delimiter, header row optional (see csv_layout)."""
     text = raw_text.lstrip("﻿")
     layout = csv_layout(text)
-    reader = csv.reader(io.StringIO(text), delimiter=layout.delimiter)
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=layout.delimiter)
     events: list[LogEvent] = []
     header_skipped = not layout.has_header
     for i, row in enumerate(reader):

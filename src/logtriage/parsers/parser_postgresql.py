@@ -94,7 +94,7 @@ def _row_to_log(row: dict[str, str]) -> LogEvent | None:
 
 def _is_pg_csv(content: str) -> bool:
     """Detect PostgreSQL CSV by checking first data row structure."""
-    reader = csv.reader(io.StringIO(content))
+    reader = csv.reader(io.StringIO(content, newline=""))
     for row in reader:
         if not row:
             continue
@@ -123,7 +123,7 @@ class PostgresqlParser(BaseParser):
     @classmethod
     def parse(cls, content: str, filename: str = "") -> list[LogEvent]:
         events: list[LogEvent] = []
-        reader = csv.reader(io.StringIO(content))
+        reader = csv.reader(io.StringIO(content, newline=""))
         header = _PG_HEADER
         for row in reader:
             if not row:

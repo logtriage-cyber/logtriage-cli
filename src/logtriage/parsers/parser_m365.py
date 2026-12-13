@@ -157,7 +157,7 @@ def _csv_records(content: str) -> list[dict[str, Any]] | None:
     head = text.split("\n", 1)[0]
     if "auditdata" not in head.lower() or "," not in head:
         return None
-    reader = csv.DictReader(io.StringIO(text))
+    reader = csv.DictReader(io.StringIO(text, newline=""))
     column = next((c for c in reader.fieldnames or [] if c.strip().lower() == "auditdata"), None)
     if column is None:
         return None

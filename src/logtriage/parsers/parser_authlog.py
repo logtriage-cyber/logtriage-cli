@@ -13,6 +13,11 @@ Key event types:
   - sudo usage (command execution)
   - PAM authentication failures
   - su / login events
+
+Also `journalctl -o json` exports (one JSON object per line, systemd's journal export format): each
+record becomes the line rsyslog would have written (ISO time, _HOSTNAME, SYSLOG_IDENTIFIER[_PID]:
+MESSAGE), the free analyzer's rule (formats/authlog.mjs fromJournal). Fields per systemd.journal-fields(7):
+__REALTIME_TIMESTAMP is microseconds since the epoch; MESSAGE may be an array of bytes when not UTF-8.
 """
 from __future__ import annotations
 
@@ -20,6 +25,7 @@ import logging
 import re
 from datetime import datetime, timezone
 
+from logtriage.parsers import json_input
 from logtriage.parsers.base_parser import BaseParser
 from logtriage.models import LogEvent, LogFormat
 
@@ -186,11 +192,49 @@ def _parse_line(line: str) -> LogEvent | None:
     )
 
 
+def _is_journal_record(r: dict) -> bool:
+    return "MESSAGE" in r and ("SYSLOG_IDENTIFIER" in r or "_COMM" in r or "__REALTIME_TIMESTAMP" in r)
+
+
+def journal_lines(content: str) -> str | None:
+    """`journalctl -o json` records as syslog lines, or None when the upload is not a journal export."""
+    head = content.lstrip()[:1]
+    if head not in ("{", "["):
+        return None
+    recs = json_input.records(content)
+    if not recs:
+        return None
+    sample = recs[:50]
+    if sum(1 for r in sample if _is_journal_record(r)) * 10 < len(sample) * 6:
+        return None
+    lines = []
+    for r in recs:
+        if not _is_journal_record(r):
+            continue
+        try:
+            us = int(r.get("__REALTIME_TIMESTAMP") or r.get("_SOURCE_REALTIME_TIMESTAMP") or 0)
+        except (TypeError, ValueError):
+            us = 0
+        ts = datetime.fromtimestamp(us / 1_000_000, tz=timezone.utc) if us > 0 else datetime(1970, 1, 1, tzinfo=timezone.utc)
+        stamp = ts.strftime("%Y-%m-%dT%H:%M:%S.") + f"{ts.microsecond // 1000:03d}Z"
+        proc = re.sub(r"\s+", "_", str(r.get("SYSLOG_IDENTIFIER") or r.get("_COMM") or "unknown"))
+        pid = r.get("_PID") or r.get("SYSLOG_PID")
+        msg = r.get("MESSAGE")
+        if isinstance(msg, list):
+            msg = bytes(b for b in msg if isinstance(b, int) and 0 <= b < 256).decode("utf-8", "replace")
+        msg = " ".join(str(msg or "").splitlines())
+        host = str(r.get("_HOSTNAME") or "localhost")
+        lines.append(f"{stamp} {host} {proc}{f'[{pid}]' if pid else ''}: {msg}")
+    return chr(10).join(lines)
+
+
 class AuthLogParser(BaseParser):
     format_name = "auth_log"
 
     @classmethod
     def can_parse(cls, content: str, filename: str) -> bool:
+        if journal_lines(content) is not None:
+            return True
         # Content: must look like BSD syslog WITHOUT <NNN> priority prefix
         # (SyslogParser takes lines that start with <NNN>)
         hits = 0
@@ -209,6 +253,9 @@ class AuthLogParser(BaseParser):
 
     @classmethod
     def parse(cls, content: str, filename: str) -> list[LogEvent]:
+        journal = journal_lines(content)
+        if journal is not None:
+            content = journal
         events: list[LogEvent] = []
         for line in content.splitlines():
             line = line.strip()
