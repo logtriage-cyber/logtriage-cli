@@ -119,11 +119,12 @@ def collect_identities(private_repo: Path | None, identity_file: Path | None, en
             raw.append((owner, "GITHUB_REPOSITORY_OWNER"))
         private_file = private_repo / ".private" / "identity_strings.txt"
         if private_file.is_file():
-            raw += [(s, ".private/identity_strings.txt") for s in _lines(private_file.read_text(encoding="utf-8"))]
+            raw += [(s, f".private/identity_strings.txt line {n}") for n, s in _lines(private_file.read_text(encoding="utf-8"))]
     if identity_file is not None:
-        raw += [(s, str(identity_file.name)) for s in _lines(identity_file.read_text(encoding="utf-8"))]
+        raw += [(s, f"{identity_file.name} line {n}") for n, s in _lines(identity_file.read_text(encoding="utf-8"))]
     if env:
-        raw += [(s, "ANONYMITY_IDENTITY_STRINGS") for s in re.split(r"[\n,]", env) if s.strip()]
+        entries = [s for s in re.split(r"[\n,]", env) if s.strip() and not s.strip().startswith("#")]
+        raw += [(s, f"ANONYMITY_IDENTITY_STRINGS line {n}") for n, s in enumerate(entries, 1)]
     seen: set[str] = set()
     out: list[Identity] = []
     for text, source in raw:
@@ -136,8 +137,10 @@ def collect_identities(private_repo: Path | None, identity_file: Path | None, en
     return out
 
 
-def _lines(text: str) -> list[str]:
-    return [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+def _lines(text: str) -> list[tuple[int, str]]:
+    """(line number in the list, entry): a hit is reported by that number, never by its text."""
+    return [(n, ln.strip()) for n, ln in enumerate(text.splitlines(), 1)
+            if ln.strip() and not ln.lstrip().startswith("#")]
 
 
 def _hit(identities: list[Identity], text: str) -> Identity | None:
@@ -179,7 +182,7 @@ def check_commits(repo: Path, rev_range: str | None, identities: list[Identity],
             report.error(f"commit {short}: committer is not a brand identity")
         ident = _hit(identities, body)
         if ident:
-            report.error(f"commit {short}: message holds identity #{ident.number} ({ident.source})")
+            report.error(f"commit {short}: message holds identity at {ident.source}")
 
 
 def _image_metadata(data: bytes) -> list[str]:
@@ -201,7 +204,7 @@ def check_tree(root: Path, identities: list[Identity], report: Report) -> None:
             rel = path.relative_to(root).as_posix()
             ident = _hit(identities, rel)
             if ident:
-                report.error(f"{rel}: file path holds identity #{ident.number} ({ident.source})")
+                report.error(f"{rel}: file path holds identity at {ident.source}")
             try:
                 data = path.read_bytes()
             except OSError:
@@ -213,7 +216,7 @@ def check_tree(root: Path, identities: list[Identity], report: Report) -> None:
                 text = data.decode("latin-1")
                 ident = _hit(identities, text)
                 if ident:
-                    report.error(f"{rel}: image bytes hold identity #{ident.number} ({ident.source})")
+                    report.error(f"{rel}: image bytes hold identity at {ident.source}")
                 continue
             if len(data) > TEXT_LIMIT or b"\0" in data[:8192]:
                 continue
@@ -221,7 +224,7 @@ def check_tree(root: Path, identities: list[Identity], report: Report) -> None:
             for lineno, line in enumerate(text.splitlines(), 1):
                 ident = _hit(identities, line)
                 if ident:
-                    report.error(f"{rel}:{lineno}: holds identity #{ident.number} ({ident.source})")
+                    report.error(f"{rel}:{lineno}: holds identity at {ident.source}")
                 for m in PERSONAL_DOMAINS.finditer(line):
                     if not is_brand_email(m.group(0)):
                         report.warn(f"{rel}:{lineno}: a personal-looking email address (check it is synthetic)")
