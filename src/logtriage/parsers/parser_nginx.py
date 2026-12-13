@@ -48,10 +48,18 @@ def _parse_timestamp(raw: str) -> datetime:
         return datetime.now(timezone.utc)
 
 
+# A method is what the free analyzer accepts (web.mjs parseRequest). A TLS handshake or other
+# binary probe sent to the HTTP port is logged as \xNN escapes and can contain a space (byte
+# 0x20): until 2026-12-13 its first 155 characters became the "method" and overflowed the
+# 64-character column, failing a real customer's job (99d97c7a).
+_METHOD_RE = re.compile(r"[A-Z]{3,12}")
+
+
 def _parse_request(request_line: str) -> tuple[str | None, str | None]:
-    """Split 'GET /path HTTP/1.1' into (method, path)."""
+    """Split 'GET /path HTTP/1.1' into (method, path); a request that does not start with a
+    method (a binary probe) has neither."""
     parts = request_line.strip().split(" ", 2)
-    if len(parts) >= 2:
+    if len(parts) >= 2 and _METHOD_RE.fullmatch(parts[0]):
         return parts[0], parts[1]
     return None, None
 
